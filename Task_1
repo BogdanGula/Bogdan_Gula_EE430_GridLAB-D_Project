@@ -1,1 +1,405 @@
+// Exercise
+// Task_1_BG_IEEE_Node_4_Feeder
 
+  // Water heater parameters:
+    // location is inside the house.
+    // water temperature 120 F.
+    // type Electric water heater
+    // Volume 50 Gallons
+    // Deadband = 2F
+    // Capacity 4.5 kW
+    // inlet water temperature 60 F
+    // tank_UA 3.3
+
+  // Triplex objects parameters:
+    // line lengths = 0, nominal voltages = 120 Volts
+
+// Note that after adding the water heater, you can run the file in both FBS and NR. 
+// For your project, use NR.
+
+#set profiler=1
+module tape;
+module powerflow {
+	solver_method NR;
+};
+module generators;
+module residential {
+	implicit_enduses NONE;
+};
+
+class player {
+    double value;
+}
+
+// Adjust the timezone to Portland, OR.
+clock {
+	timezone PST+8PDT;
+	starttime '2025-09-01 00:00:00';
+	stoptime '2025-09-02 00:00:00';
+}
+
+// IEEE 4 Node Feeder: Balanced step-down delta-delta
+
+object line_configuration {
+	name LC300;
+	conductor_A OH100;
+	conductor_B OH100;
+	conductor_C OH100;
+	conductor_N OH101;
+	spacing LS200;
+}
+object line_spacing {
+	name LS200;
+	distance_AB 2.5;
+	distance_BC 4.5;
+	distance_AC 7.0;
+	distance_AN 5.656854;
+	distance_BN 4.272002;
+	distance_CN 5.0;
+}
+object overhead_line_conductor {
+	name OH100;
+	geometric_mean_radius 0.0244;
+	resistance 0.306;
+}
+object overhead_line_conductor {
+	name OH101;
+	geometric_mean_radius 0.00814;
+	resistance 0.592;
+}
+object transformer_configuration {
+	name XFC400;
+	connect_type 2;
+	power_rating 6000;
+	primary_voltage 12470;
+	secondary_voltage 4160;
+	resistance 0.01;
+	reactance 0.06;
+}
+object transformer_configuration {
+	name PoleTop;
+	connect_type SINGLE_PHASE_CENTER_TAPPED;
+	power_rating 400;
+	powerC_rating 400;
+	primary_voltage 2400;
+	secondary_voltage 120;
+	resistance 0.01;
+	reactance 0.06;
+}
+object triplex_line_configuration {
+	name triplex_line_config;
+	conductor_1 Name_1_0_AA_triplex;
+	conductor_2 Name_1_0_AA_triplex;
+	conductor_N Name_1_0_AA_triplex;
+	insulation_thickness 0.1;
+	diameter 0.4;
+}
+object triplex_line_conductor {
+	name Name_1_0_AA_triplex;
+	resistance 0.57;
+	geometric_mean_radius 0.0111;
+}
+
+object node {
+	name Node1;
+	bustype SWING;
+	phases A|B|C;
+	voltage_A +7199.558+0.000j;
+	voltage_B -3599.779-6235.000j;
+	voltage_C -3599.779+6235.000j;
+	nominal_voltage 7199.558;
+}
+
+object overhead_line {
+	name Link12;
+	phases A|B|C;
+	from Node1;
+	to Node2;
+	length 2000;
+	configuration LC300;
+	nominal_voltage 7199.558;
+}
+
+object node {
+	name Node2;
+	phases A|B|C;
+	voltage_A +7199.558+0.000j;
+	voltage_B -3599.779-6235.000j;
+	voltage_C -3599.779+6235.000j;
+	nominal_voltage 7199.558;
+}
+
+object transformer {
+	name substation_transformer;
+	phases A|B|C;
+	from Node2;
+	to substation_meter;
+	configuration XFC400;
+}
+
+object meter {
+	name substation_meter;
+	phases ABCN;
+	nominal_voltage 4160;
+}
+
+object overhead_line {
+	name branch;
+	phases A|B|C;
+	from substation_meter;
+	to Node3;
+	length 2000;
+	configuration LC300;
+	nominal_voltage 2401.777;
+}
+object node {
+	name Node3;
+	phases A|B|C;
+	voltage_A +2401.777+0.000j;
+	voltage_B -1200.889-2080.000j;
+	voltage_C -1200.889+2080.000j;
+	nominal_voltage 4160;
+}
+
+object overhead_line {
+	name branch1;
+	phases A|B|C;
+	from Node3;
+	to Node4;
+	length 2000;
+	configuration LC300;
+	nominal_voltage 4160;
+}
+
+object node {
+	name Node4;
+	phases A|B|C;
+	voltage_A +2401.777+0.000j;
+	voltage_B -1200.889-2080.000j;
+	voltage_C -1200.889+2080.000j;
+	nominal_voltage 4160;
+}
+
+object transformer {
+	name split_boi;
+	phases CS;
+	from Node4;
+	to secondary_bus;
+	configuration PoleTop;
+}
+
+// Triplex objects 
+object triplex_meter {
+	name secondary_bus;
+	phases CS;
+	nominal_voltage 120;
+}
+
+// HOUSE 1
+object triplex_meter {
+	name meter_house_1;
+	parent secondary_bus;
+	phases CS;
+	nominal_voltage 120.0;
+}
+
+object triplex_load {
+	phases CS;
+	name house_1;
+	parent meter_house_1;
+	nominal_voltage 120.0;
+	object player {
+		name house_profiles_1;
+		property constant_power_12;
+		file "./gld_project_datasets/house_profile_1.csv";
+	};
+}
+
+object house {
+	name host_house_1;
+	parent meter_house_1;
+	heating_system_type NONE;
+	cooling_system_type NONE;
+	auxiliary_system_type NONE;
+	fan_type NONE;
+	object waterheater {
+		name wh_house_1;
+		location INSIDE;
+		tank_volume 50;
+		tank_height 3.78;
+		tank_setpoint 120;
+		thermostat_deadband 2;
+		heating_element_capacity 4.5 kW;
+		inlet_water_temperature 60;
+		tank_UA 3.3;
+		temperature 120;
+		object player {
+			name water_profile_1;
+			property water_demand;
+			file "./gld_project_datasets/water_draw.csv";
+		};
+	};
+}
+
+// HOUSE 2
+object triplex_meter {
+	name meter_house_2;
+	parent secondary_bus;
+	phases CS;
+	nominal_voltage 120.0;
+}
+
+object triplex_load {
+	phases CS;
+	name house_2;
+	parent meter_house_2;
+	nominal_voltage 120.0;
+	object player {
+		name house_profiles_2;
+		property constant_power_12;
+		file "./gld_project_datasets/house_profile_2.csv";
+	};
+}
+
+object house {
+	name host_house_2;
+	parent meter_house_2;
+	heating_system_type NONE;
+	cooling_system_type NONE;
+	auxiliary_system_type NONE;
+	fan_type NONE;
+	object waterheater {
+		name wh_house_2;
+		location INSIDE;
+		tank_volume 50;
+		tank_height 3.78;
+		tank_setpoint 120;
+		thermostat_deadband 2;
+		heating_element_capacity 4.5 kW;
+		inlet_water_temperature 60;
+		tank_UA 3.3;
+		temperature 120;
+		object player {
+			name water_profile_2;
+			property water_demand;
+			file "./gld_project_datasets/water_draw.csv";
+		};
+	};
+}
+
+// HOUSE 3
+object triplex_meter {
+	name meter_house_3;
+	parent secondary_bus;
+	phases CS;
+	nominal_voltage 120.0;
+}
+
+object triplex_load {
+	phases CS;
+	name house_3;
+	parent meter_house_3;
+	nominal_voltage 120.0;
+	object player {
+		name house_profiles_3;
+		property constant_power_12;
+		file "./gld_project_datasets/house_profile_3.csv";
+	};
+}
+
+object house {
+	name host_house_3;
+	parent meter_house_3;
+	heating_system_type NONE;
+	cooling_system_type NONE;
+	auxiliary_system_type NONE;
+	fan_type NONE;
+	object waterheater {
+		name wh_house_3;
+		location INSIDE;
+		tank_volume 50;
+		tank_height 3.78;
+		tank_setpoint 120;
+		thermostat_deadband 2;
+		heating_element_capacity 4.5 kW;
+		inlet_water_temperature 60;
+		tank_UA 3.3;
+		temperature 120;
+		object player {
+			name water_profile_3;
+			property water_demand;
+			file "./gld_project_datasets/water_draw.csv";
+		};
+	};
+}
+
+
+// RECORDERS (60-second = 1-minute sampling interval)
+
+// 1. Shared Transformer (split_boi): primary input/output power, losses & primary current
+object recorder {
+	name rec_transformer;
+	parent split_boi;
+	property power_in.real,power_in.imag,power_out.real,power_out.imag,power_losses.real,power_losses.imag,current_in_C.real,current_in_C.imag;
+	interval 60;
+	file "Task_1_outputs/transformer.csv";
+}
+
+// 2. Transformer Secondary Bus (secondary_bus): 240V L-L, 120V L-N voltages & total secondary power
+object recorder {
+	name rec_secondary_bus;
+	parent secondary_bus;
+	property measured_real_power,measured_reactive_power,voltage_12.real,voltage_12.imag,voltage_1N.real,voltage_1N.imag,voltage_2N.real,voltage_2N.imag,measured_current_1.real,measured_current_1.imag,measured_current_2.real,measured_current_2.imag;
+	interval 60;
+	file "Task_1_outputs/secondary_bus.csv";
+}
+
+// 3. Service Meters (Combined household + water heater demand, service voltages & currents)
+object recorder {
+	name rec_meter_house_1;
+	parent meter_house_1;
+	property measured_real_power,measured_reactive_power,voltage_12.real,voltage_12.imag,voltage_1N.real,voltage_1N.imag,voltage_2N.real,voltage_2N.imag,measured_current_1.real,measured_current_1.imag,measured_current_2.real,measured_current_2.imag;
+	interval 60;
+	file "Task_1_outputs/meter_house_1.csv";
+}
+
+object recorder {
+	name rec_meter_house_2;
+	parent meter_house_2;
+	property measured_real_power,measured_reactive_power,voltage_12.real,voltage_12.imag,voltage_1N.real,voltage_1N.imag,voltage_2N.real,voltage_2N.imag,measured_current_1.real,measured_current_1.imag,measured_current_2.real,measured_current_2.imag;
+	interval 60;
+	file "Task_1_outputs/meter_house_2.csv";
+}
+
+object recorder {
+	name rec_meter_house_3;
+	parent meter_house_3;
+	property measured_real_power,measured_reactive_power,voltage_12.real,voltage_12.imag,voltage_1N.real,voltage_1N.imag,voltage_2N.real,voltage_2N.imag,measured_current_1.real,measured_current_1.imag,measured_current_2.real,measured_current_2.imag;
+	interval 60;
+	file "Task_1_outputs/meter_house_3.csv";
+}
+
+// 4. Water Heaters (Electrical power, tank temperature & water draw)
+object recorder {
+	name rec_wh_house_1;
+	parent wh_house_1;
+	property power.real,temperature,water_demand;
+	interval 60;
+	file "Task_1_outputs/wh_house_1.csv";
+}
+
+object recorder {
+	name rec_wh_house_2;
+	parent wh_house_2;
+	property power.real,temperature,water_demand;
+	interval 60;
+	file "Task_1_outputs/wh_house_2.csv";
+}
+
+object recorder {
+	name rec_wh_house_3;
+	parent wh_house_3;
+	property power.real,temperature,water_demand;
+	interval 60;
+	file "Task_1_outputs/wh_house_3.csv";
+}
